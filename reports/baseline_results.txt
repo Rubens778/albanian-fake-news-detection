@@ -1,0 +1,42 @@
+BASELINE MODEL RESULTS
+============================================================
+
+Model: Logistic Regression
+------------------------------------------------------------
+              precision    recall  f1-score   support
+
+        REAL     0.8378    0.9226    0.8782       168
+        FAKE     0.8889    0.7761    0.8287       134
+
+    accuracy                         0.8576       302
+   macro avg     0.8634    0.8494    0.8534       302
+weighted avg     0.8605    0.8576    0.8562       302
+ROC-AUC: 0.9522
+
+
+Model: LinearSVC (Calibrated)
+------------------------------------------------------------
+              precision    recall  f1-score   support
+
+        REAL     0.8588    0.9048    0.8812       168
+        FAKE     0.8720    0.8134    0.8417       134
+
+    accuracy                         0.8642       302
+   macro avg     0.8654    0.8591    0.8614       302
+weighted avg     0.8646    0.8642    0.8637       302
+ROC-AUC: 0.9499
+
+
+Model: Complement Naive Bayes
+------------------------------------------------------------
+              precision    recall  f1-score   support
+
+        REAL     0.8115    0.9226    0.8635       168
+        FAKE     0.8829    0.7313    0.8000       134
+
+    accuracy                         0.8377       302
+   macro avg     0.8472    0.8270    0.8318       302
+weighted avg     0.8432    0.8377    0.8353       302
+ROC-AUC: 0.9275
+
+

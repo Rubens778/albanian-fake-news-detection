@@ -1,0 +1,8 @@
+models/
+data/raw/
+__pycache__/
+*.pyc
+*.joblib
+scraper.log
+.env
+*.zip

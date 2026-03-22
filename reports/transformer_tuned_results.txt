@@ -1,0 +1,14 @@
+XLM-RoBERTa v4 + threshold=0.40
+============================================================
+              precision    recall  f1-score   support
+
+        REAL     0.7526    0.8512    0.7989       168
+        FAKE     0.7768    0.6493    0.7073       134
+
+    accuracy                         0.7616       302
+   macro avg     0.7647    0.7502    0.7531       302
+weighted avg     0.7633    0.7616    0.7583       302
+
+Accuracy : 0.7616
+Macro-F1 : 0.7531
+ROC-AUC  : 0.8667
