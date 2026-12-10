@@ -1,0 +1,503 @@
+================================================================================
+FULL SYSTEM ANALYSIS — Albanian Fake News Detection (graduation_project_code)
+Date: 2026-06-10
+Scope reviewed: pipeline/, modeling/, scraping/, run_modeling.py, README.md,
+requirements.txt, .gitignore, repo layout and git state.
+================================================================================
+
+LEGEND:  [BUG] broken code   [METH] methodological/scientific issue
+         [STALE] outdated code/docs   [DEAD] dead code   [HYG] repo hygiene
+         [ADD] missing piece worth adding   [MINOR] small polish
+
+────────────────────────────────────────────────────────────────────────────────
+1. CRITICAL — BROKEN OR EFFECTIVELY NON-FUNCTIONAL CODE
+────────────────────────────────────────────────────────────────────────────────
+
+1.1 [BUG] pipeline/cleaning.py — _fix_albanian_encoding() is a no-op.
+    The mojibake replacement dict (lines ~253-268) now maps "ë"→"ë" and "ç"→"ç"
+    (identical key and value bytes — verified at byte level). The original
+    mojibake literals ("Ã«", "Ã§", "&euml;", Windows-1252 sequences) were
+    destroyed when the file itself was re-encoded to UTF-8 at some point.
+    Python also silently collapses the duplicate dict keys. Only the numeric
+    HTML-entity entries (&#235; etc.) still do anything.
+    FIX: restore the broken-encoding keys using escape sequences that cannot be
+    corrupted by file re-encoding (e.g. "Ã«": "ë"), or replace the
+    whole function with the `ftfy` library.
+
+1.2 [BUG/STALE] run_modeling.py — orchestrator crashes at step 2.
+    It calls `python -m modeling.train --data ... --skip-roberta`, but train.py
+    accepts neither `--data` nor `--skip-roberta` (it takes `--data-dir`).
+    argparse will exit non-zero and the whole script aborts. It also still
+    advertises "XGBoost + CatBoost" which no longer exist, and step 1 calls
+    modeling.tune whose CLI depends on deleted files (see 1.4).
+    FIX: rewrite to match the current CLI (pipeline.main → modeling.train
+    --data-dir data/datasets_v5 → modeling.loso → modeling.evaluate →
+    modeling.evaluation_report) or delete it.
+
+1.3 [BUG/STALE] modeling/interpretability.py — broken on two levels.
+    a) It loads checkpoints/tfidf_extractor.pkl + feat_extractor.pkl and
+       rebuilds features via pipeline.build_feature_matrix (the OLD sparse
+       50k-word+20k-char+47-stat pipeline). Current models from train.py are
+       trained on a completely different matrix (24 dense handcrafted features
+       + 50 LSA components, source-centered + scaled). SHAP values / LR
+       coefficients computed on the old matrix are meaningless for the current
+       checkpoints — and any stale feat_extractor.pkl still present in
+       checkpoints/ will load silently and produce wrong output.
+    b) It reads data/splits/test.csv, which has been deleted (git status shows
+       D data/splits/*.csv) → FileNotFoundError.
+    FIX: rewrite to load features_test.csv from data/datasets_v5, apply the
+    saved source_centerer.pkl + feature_scaler.pkl + lsa_model.pkl, and use the
+    real feature_cols list (see 5.6) for SHAP/LR names.
+
+1.4 [BUG/STALE] modeling/tune.py — CLI path broken; duplicated, inconsistent
+    tuning logic.
+    a) main() loads data/splits/train.csv & val.csv (deleted) and uses
+       build_feature_matrix — the legacy flow. It will crash.
+    b) There are now THREE tuning implementations: tune.py run_all_tuning,
+       tune.py tune_lgbm_groupkfold (comment claims "used by train.py --tune" —
+       it is not), and train.py tune_hyperparams. Only the last is reachable.
+    FIX: keep one implementation; delete the rest.
+
+1.5 [METH/BUG] modeling/train.py tune_hyperparams() uses StratifiedKFold,
+    not GroupKFold by source. Every other part of the system (OOF stacking,
+    LOSO, SVC OOF) is rigorously source-aware because article-level CV leaks
+    source identity. Hyperparameters chosen with leaky CV will overfit source
+    fingerprints. FIX: tune with GroupKFold(groups=source) — the function in
+    tune.py (tune_lgbm_groupkfold) already does this correctly; wire it in.
+
+1.6 [BUG/STALE] modeling/error_analysis.py — reads data/splits/test.csv
+    (deleted) → FileNotFoundError. Also aligns test.csv with y_test.npy by
+    silent truncation when lengths differ — that produces silently wrong
+    per-article error attribution. FIX: read features_test.csv /
+    transformer_test.csv from datasets_v5 (same row order as predictions), and
+    hard-fail on length mismatch instead of truncating.
+
+1.7 [BUG] modeling/evaluate.py — LOSO summary always prints eff_AUC=0.0000.
+    It reads p.get("pooled_eff_auc", 0) but loso.py only writes pooled_auc /
+    pooled_accuracy / pooled_f1_fake. Either compute eff_auc in loso.py or read
+    the right key.
+
+1.8 [BUG] modeling/models/lgbm_model.py — fit(X_val, y_val) silently ignores
+    the validation set. train.py calls lgbm.fit(X_tr, y_tr, X_val=X_vl,
+    y_val=y_vl) clearly expecting early stopping, but no eval_set/callback is
+    passed to LightGBM. Either implement early stopping
+    (eval_set=[(X_val,y_val)], lgb.early_stopping(...)) or remove the
+    misleading parameters.
+
+1.9 [BUG] Calibration is computed but never used. train.py fits and saves
+    calibrator_*.pkl for every model ("used only for Brier/ECE reporting" per
+    its own comment), but evaluate.py never calls apply_calibration() — Brier
+    score and ECE in metrics.json are computed on RAW probabilities. Either
+    apply calibrators before Brier/ECE (and report both raw and calibrated), or
+    delete the calibration code path entirely. Related: fit_save_calibrator's
+    comment says "Platt scaling: LR on logit(p1)" but it actually fits LR on
+    raw p1, not the logit.
+
+1.10 [BUG] No integration path for the transformer predictions.
+    roberta_runpod.py step 7 says "Copy val_probs.npy + test_probs.npy →
+    modeling/kaggle_outputs/... then run modeling.train" — but train.py never
+    loads them, nothing merges them into {val,test}_predictions.pkl, and
+    evaluate.py only displays them if they magically appear. Worse: even if
+    merged manually, the roberta probs come from the RANDOM transformer split
+    while y_test.npy comes from the SOURCE-AWARE split — different articles,
+    different order → metrics would be silently wrong. FIX: write an explicit
+    merge/eval script that evaluates roberta probs against the transformer
+    split labels, and never mixes the two splits in one predictions dict
+    (see 2.1).
+
+────────────────────────────────────────────────────────────────────────────────
+2. METHODOLOGICAL / SCIENTIFIC ISSUES (matters for the thesis defense)
+────────────────────────────────────────────────────────────────────────────────
+
+2.1 [METH] Baselines and transformer are evaluated on different test sets.
+    Classical models: source-aware split (unseen sources — hard, honest).
+    XLM-RoBERTa: random article-level split (sources seen in training — easy).
+    Since every source is 100% one class, a random split lets the transformer
+    score highly by recognizing source style alone; its numbers are not
+    comparable to the baselines and overstate transformer performance. The
+    roberta_runpod docstrings show you know this (the LOSO variant exists) —
+    but the headline comparison must either (a) report the transformer on the
+    same source-aware split / LOSO, or (b) clearly label the two protocols as
+    incomparable in every table and the report.
+
+2.2 [METH] The validation set is reused for many decisions: soft-voting weight
+    optimization, stacking meta-learner selection (LR vs MLP), per-model
+    calibrator fitting, AND per-model decision-threshold optimization — all on
+    the same small val split (few sources). Each reuse leaks val information;
+    ensemble val scores and "optimized threshold" results are optimistic.
+    MITIGATE: report test metrics at the default 0.5 threshold alongside the
+    tuned-threshold metrics (you partially do — keep both in the report), and
+    state val-reuse as a limitation; ideally use nested validation or hold out
+    a second val partition for thresholds.
+
+2.3 [METH] Single split, single seed → unknown variance. With only ~30-50
+    sources, ONE source-aware split is extremely high variance (which sources
+    land in test dominates the result). Classical models use one RANDOM_STATE=42
+    split/seed. RECOMMEND: repeat the source-aware split over N seeds (e.g. 10)
+    and report mean±std for the headline metrics; LOSO already covers part of
+    this and should be the primary headline result.
+
+2.4 [METH] Labels are distant supervision (source-level), not article-level.
+    Every article inherits its outlet's label, so the task is effectively
+    "source reliability classification", not per-article fake-news detection.
+    The system cannot, by construction, identify a true article published by an
+    unreliable outlet. This must be stated explicitly in README and the thesis
+    (limitations), and is another argument for LOSO as the primary metric.
+
+2.5 [METH] Event-cluster feature (evt_has_cluster) is fit on the FULL corpus
+    including val/test. Clustering is unsupervised so there is no label leak,
+    but _cluster_multi uses the source identities of test articles
+    (transductive setting) — a deployed model would not have test-corpus
+    clusters. Document this, or fit clusters on train only and measure the
+    delta.
+
+2.6 [METH] SourceMeanCenterer asymmetry: in training, subtracting the
+    per-source mean also subtracts the class mean (source ≡ class), while test
+    articles only get country/global-mean centering. Train and test therefore
+    undergo different transformations by construction. It works as a leakage
+    counter-measure, but the asymmetry should be documented and its effect
+    quantified (e.g. ablation with/without centering — partially in chapter
+    notes).
+
+2.7 [METH] Cleaning-stage outlet masking is incomplete. _SOURCE_DOMAINS /
+    _OUTLET_NAMES cover ~32 domains, but the scraper has 58 sources; outlets
+    like syri.net, dritare.net, noa.al, politike.al, imediat.com, shqiptarja,
+    rtvora, monitor.al, respublica.al, atsh, zeriamerikes etc. are NOT masked.
+    Any self-reference ("lexoni në Syri.net") is a direct source→label
+    fingerprint the TF-IDF/char-ngram models can exploit. FIX: generate the
+    mask list programmatically from the scraper SOURCES table (domain + outlet
+    name variants) so it can never drift again.
+
+2.8 [METH] Exact-dedup drops duplicate titles ACROSS labels
+    (cleaning.py _drop_exact_duplicates: drop_duplicates(subset=["title"])).
+    Near-dup removal is deliberately within-label "so discriminative
+    cross-label pairs are kept" — title dedup contradicts that and may delete
+    exactly those pairs. Make title dedup within-label too (or drop it).
+
+2.9 [METH] split sizes are fractions of SOURCES, not articles. With
+    test_size=0.20, 20% of sources go to test; the article share can deviate
+    a lot when source sizes are skewed. The logs reveal it, but the README/CLI
+    help imply article fractions. Document, or implement size-aware source
+    allocation.
+
+2.10 [METH] _RE_SOCIAL boilerplate regex deletes content words anywhere in the
+    text: "facebook", "twitter", "instagram", "whatsapp", "subscribe",
+    "newsletter", "komente..." etc. Articles ABOUT social media (a common fake-
+    news topic!) get mangled, deleting genuine signal and possibly distorting
+    class distributions. RECOMMEND: restrict boilerplate removal to
+    line/sentence-level patterns (e.g. only strip a sentence if it matches a
+    share-prompt pattern), not bare keyword deletion mid-prose.
+
+2.11 [METH] mcnemar_tests picks the reference model by default-threshold
+    (argmax) correctness, then runs the tests at optimized thresholds —
+    inconsistent. Pick reference and test at the same operating point.
+
+2.12 [MINOR/METH] LOSO pooled AUC concatenates probabilities from differently-
+    scaled per-fold models (each fold has its own scaler/TF-IDF) — a known
+    caveat of pooled-OOF AUC. State it next to the result (docstring partially
+    does).
+
+2.13 [MINOR/METH] _parse_dates fallback pd.to_datetime(...) without
+    dayfirst=True — ambiguous dates like 05/03/2024 from Albanian sites parse
+    month-first. The explicit format list mostly covers it, but the fallback
+    should pass dayfirst=True.
+
+────────────────────────────────────────────────────────────────────────────────
+3. STALE CODE & DOCUMENTATION DRIFT
+────────────────────────────────────────────────────────────────────────────────
+
+3.1 [STALE] README.md is wrong on nearly every operational detail:
+    - `python -m scraping.main` does not exist (only scraping/final_scraper.py,
+      which has no documented CLI).
+    - Pipeline output paths wrong (says pipeline/data/processed/...; actual is
+      data/processed + data/datasets_v5).
+    - `python -m modeling.train --data ... --skip-roberta`: both flags invalid.
+    - Models table lists XGBoost and CatBoost (deleted); missing SVC, RF,
+      LR+Poly, soft-voting weight method, stacking details.
+    - Sources table lists 12 outlets with labels that disagree with the
+      scraper's 58-source list (e.g. syri.net here Fake; scraper rationale
+      differs). One authoritative source list should exist.
+    - No mention of LOSO / cross-country evaluation, the most defensible
+      results in the project.
+    FIX: rewrite README to match datasets_v5 flow end-to-end.
+
+3.2 [STALE] modeling/evaluation_report.py:
+    - MODEL_DISPLAY lacks svc, rf, lr_poly → raw keys shown in the report.
+    - Executive summary hardcodes "six classifiers" and lists XGBoost/CatBoost.
+    - n_sources defaults to 32 (README says 12, scraper has 58).
+    - Report omits calibration curves, threshold sweep, LOSO, cross-country and
+      McNemar results even though they are all generated.
+    - datetime.utcnow() is deprecated (use datetime.now(timezone.utc)).
+
+3.3 [STALE] Inconsistent dataset-version defaults across modules:
+    train.py → datasets_v5; loso.py default v5 but docstring says v4;
+    cross_country.py default v4; feature_engineering.load_feature_split default
+    v4 and docstring claims features are "pre-scaled" (they are saved
+    UNscaled, scale=False). Centralize a single DATA_DIR constant.
+
+3.4 [STALE] cross_country.py uses the OLD, shorter DROP_FEATURES set (missing
+    all 16 v3 source-fingerprint exclusions such as cred_sig_has_author,
+    lex_char_count, lex_num_sentences, read_avg_syllables...) and does NOT
+    apply source-mean centering. Its results are computed on a different
+    feature space than train.py/loso.py and are not comparable to them.
+    FIX: import the shared DROP_FEATURES/META_COLS (see 5.1) and decide
+    centering policy explicitly.
+
+3.5 [STALE] feature_engineering.py self-description conflicts: module header
+    says 52 features, ArticleFeatureExtractor docstring says "47-feature
+    extractor", build_datasets docstring says 47. FEATURE_NAMES actually has 52.
+
+3.6 [STALE] pipeline/main.py docstring output list says splits go to
+    data/splits and "52 engineered features", but also still documents
+    loso_full/transformer outputs under the OLD comment style; step numbering
+    jumps 5 → 5b → 7 → 8 (no 6); the "Undersampling removed" comment
+    contradicts the --no-balance help text (see 4.2).
+
+3.7 [STALE] modeling/evaluate.py / error_analysis.py MODEL_DISPLAY still carry
+    xgb/catboost/roberta(local) entries for models that no longer exist;
+    harmless but confusing. evaluate.py merges cv_results.json that nothing
+    generates anymore (cross_val() methods are never called; train.py --skip-cv
+    flag is dead).
+
+────────────────────────────────────────────────────────────────────────────────
+4. DEAD CODE / UNUSED ARTIFACTS — REMOVE OR WIRE UP
+────────────────────────────────────────────────────────────────────────────────
+
+4.1 [DEAD] pipeline/balancing.py — undersampling/SMOTE/oversampling are never
+    called anywhere (all models use class_weight="balanced"). Its docstring
+    even describes balancing val/test, which would be bad practice. Delete the
+    module (and its exports in pipeline/__init__.py) or keep only
+    compute_class_weights if you want it for documentation.
+
+4.2 [DEAD] pipeline/main.py CLI args that do nothing:
+    --near-dup-threshold (parsed, never passed to clean_dataframe — the
+    module-level constant 0.85 is always used) and --no-balance (balancing was
+    removed entirely). Also `import numpy as np` is unused. Remove or wire.
+
+4.3 [DEAD] train.py --skip-cv flag: no CV exists in train.py. Remove.
+
+4.4 [DEAD] feature_engineering.py: _RE_NAMED_ENTITY compiled but never used
+    (entity candidates are computed manually); fit()/_fit_temporal state
+    (_min_date, _max_date, _median_year, _median_month) is fitted but never
+    consumed since TEMP features were removed — fit() is now a no-op
+    ceremony; _is_nat() helper unused. Clean these out.
+
+4.5 [DEAD] modeling/models/lr_model.py — LRModel imported in train.py but never
+    used (LR is an inline Pipeline + local _LRWrap class). Either train via
+    LRModel or delete it. Same review for SVCModel.cross_val/LGBMModel.cross_val
+    (never called).
+
+4.6 [DEAD] modeling/train.py apply_calibration() — never called (see 1.9).
+
+4.7 [DEAD/STALE] stale checkpoints in modeling/checkpoints/ from the previous
+    architecture (e.g. feat_extractor.pkl) — they make broken modules
+    (interpretability) appear to "work" while producing nonsense. Clear the
+    checkpoints directory when the training architecture changes, or namespace
+    checkpoints per run.
+
+4.8 [DEAD] modeling/models/xlm_roberta_model.py (476 lines) is not referenced
+    by train.py or any pipeline — all real transformer work happens in the
+    standalone roberta_runpod*.py scripts. Three parallel transformer
+    implementations exist. Keep one (the runpod version appears canonical),
+    delete or archive the rest. Bonus: models/__init__.py imports
+    XLMRobertaClassifier unconditionally, so importing ANY classical model
+    requires torch+transformers installed — make this import lazy or remove it.
+
+────────────────────────────────────────────────────────────────────────────────
+5. ARCHITECTURE / ENGINEERING IMPROVEMENTS
+────────────────────────────────────────────────────────────────────────────────
+
+5.1 [ADD] Single source of truth for META_COLS and DROP_FEATURES.
+    They are copy-pasted in train.py, loso.py and cross_country.py and have
+    ALREADY drifted (3.4). Move to modeling/constants.py (or
+    pipeline/feature_engineering.py) and import everywhere.
+
+5.2 [ADD] An inference entry point (predict.py). The "system" currently has no
+    way to classify a NEW article end-to-end: clean text → extract 52 features
+    → drop DROP_FEATURES → center (global mean fallback) → scale → LSA-augment
+    → run models → soft-vote → threshold. All artifacts are saved
+    (source_centerer.pkl, feature_scaler.pkl, lsa_model.pkl, tfidf_vectorizer,
+    models, thresholds) but no glue exists. For a graduation project demo this
+    is the highest-value addition.
+
+5.3 [ADD] Tests. There are zero tests. Highest-value cheap tests:
+    - cleaning: mojibake repair (would have caught 1.1), [MEDIA] masking covers
+      every scraper source (would catch 2.7), dedup within-label behavior.
+    - split: no source appears in two splits; both labels in every split.
+    - feature extractor: FEATURE_NAMES length == transform output width; no
+      NaNs on edge inputs ("" title, 1-sentence body).
+    - train/evaluate smoke test on a 200-row fixture.
+
+5.4 [ADD] Save run metadata with checkpoints: feature_cols order, DROP_FEATURES
+    used, dataset path+hash, git commit, args. Predictions are meaningless if
+    column order silently changes between train and inference.
+
+5.5 [HYG] Packaging: no pyproject.toml/setup.cfg; every module does
+    sys.path.insert(0, ...). Make the repo an installable package (pip install
+    -e .) and delete the path hacks.
+
+5.6 [BUG-RISK] evaluate.py will crash or mis-score if a merged predictions dict
+    contains arrays of a different length than y_true (exactly what happens if
+    roberta probs from the transformer split are merged — see 1.10). Add a
+    length guard with a clear error.
+
+5.7 [MINOR] evaluate.py expected_calibration_error: the last bin uses
+    `y_prob < bins[i+1]`, so a probability of exactly 1.0 falls in no bin. Use
+    inclusive upper edge on the final bin.
+
+5.8 [MINOR] export_article_predictions writes only prediction/true/correct —
+    no article id, title or source, so errors cannot be traced. Join with the
+    test split metadata.
+
+5.9 [MINOR] SVC probability mismatch in stacking: main SVC = CalibratedClassifierCV
+    (cv=5, isotonic) but its OOF probs are generated with cv=3 sigmoid —
+    different calibration scales between meta-training features and inference
+    features. Align the methods.
+
+5.10 [MINOR] loso.py runs a full TF-IDF refit per fold for SVC (correct but
+    very slow for ~40 folds). Consider caching tokenized text or documenting
+    expected runtime. Also isotonic calibration inside small folds can be
+    unstable; sigmoid is safer for small per-fold n.
+
+────────────────────────────────────────────────────────────────────────────────
+6. REPO HYGIENE / DATA MANAGEMENT
+────────────────────────────────────────────────────────────────────────────────
+
+6.1 [HYG] requirements.txt is UTF-16 encoded (PowerShell `pip freeze >`
+    artifact) and contains 448 packages — the entire venv dump, including
+    packages the project no longer uses (catboost, alembic, plotly, numba...).
+    Many tools cannot even read UTF-16 requirements. FIX: write a curated
+    UTF-8 list of direct dependencies (~20 packages: pandas, numpy, sklearn,
+    lightgbm, optuna, datasketch, matplotlib, seaborn, shap, torch,
+    transformers, requests, cloudscraper, beautifulsoup4, tqdm, wordcloud) and
+    optionally a separate lock file. There is also a second
+    scraping/requirements.txt — consolidate.
+
+6.2 [HYG] .gitignore is inadequate:
+    - 44 MB scraping/data/raw/articles_raw_v2.csv and dozens of per-source
+      checkpoint CSVs ARE TRACKED in git (repo bloat; raw scraped news content
+      may also be a copyright concern for a public repo).
+    - data/ (78 MB), modeling/checkpoints/, modeling/xlm_roberta_outputs/ are
+      untracked but unignored — one careless `git add .` commits them.
+    - Log files were committed and later deleted (still in history).
+    FIX: ignore data outputs, checkpoints, logs, *.npy, reports/* generated
+    artifacts; keep only small derived samples in git; use Git LFS or DVC if
+    datasets must be versioned.
+
+6.3 [HYG] The repo (including .venv and training outputs) lives inside
+    OneDrive. OneDrive sync + git object writes + model training is a known
+    recipe for file-lock errors, corrupted .git, and massive sync churn.
+    Move the working copy outside OneDrive (or exclude .venv/, .git/, data/,
+    checkpoints/ from sync).
+
+6.4 [HYG] Thesis scratch files at repo root: changes.txt, fixTables.txt,
+    tables.txt, reports/chapter4.txt, reports/chapter5.txt. Move to a docs/ or
+    thesis/ folder (or out of the code repo entirely).
+
+6.5 [HYG] Large uncommitted working-tree state: dozens of modified/deleted
+    files (the whole v4→v5 restructure) sit uncommitted on main with only one
+    commit ("Initial commit") in history. Commit the restructure in logical
+    chunks; future-you (and the thesis appendix) needs the history.
+
+6.6 [HYG] reports/ mixes generated artifacts (png, metrics.json, html) with
+    hand-written content (chapter*.txt). Generated outputs should be
+    regenerable and gitignored; written content kept.
+
+────────────────────────────────────────────────────────────────────────────────
+7. SCRAPER (scraping/final_scraper.py)
+────────────────────────────────────────────────────────────────────────────────
+
+7.1 [HYG] 1,999-line monolith in Kaggle-notebook style ("CELL 2", "CELL 3"...)
+    with module-level side effects: importing it creates directories,
+    configures global logging, and instantiates a cloudscraper session.
+    Refactor into sources.py / fetch.py / extract.py / cli.py with a real
+    argparse main(), or at minimum guard all side effects under
+    `if __name__ == "__main__":`.
+
+7.2 [METH/ETHICS] No robots.txt compliance check, and cloudscraper is used
+    specifically to bypass Cloudflare anti-bot protections. For a thesis,
+    document the legal/ethical basis of collection (rate limits DO exist —
+    good), check robots.txt per domain, and state ToS considerations in the
+    ethics section. Re-publishing full article text in a public git repo is an
+    additional copyright concern (see 6.2).
+
+7.3 [MINOR] Name collision: scraping.final_scraper.clean_text vs
+    pipeline.cleaning.clean_text with different behavior — rename one
+    (e.g. strip_boilerplate) to avoid confusion.
+
+7.4 [MINOR] README says the scraper is invoked via `python -m scraping.main
+    --sources ... --limit ...`; no such module or CLI flags exist. Fix README
+    or add the CLI.
+
+7.5 [MINOR] _BOILERPLATE regex includes bare keywords ("subscribe",
+    "advertisement", "read more") that can hit legitimate prose — same issue
+    as 2.10, lower stakes since pipeline re-cleans.
+
+────────────────────────────────────────────────────────────────────────────────
+8. SMALLER CODE-LEVEL FIXES (quick wins)
+────────────────────────────────────────────────────────────────────────────────
+
+8.1 pipeline/preprocessing.py: stopword list removes content-bearing temporal
+    nouns (vit, muaj, ditë, javë, orë, kohë, herë) — these can be genuine
+    signal (fake news often vague about time). Reconsider; at minimum document.
+    Duplicate "të" and "nëse"/"ndonëse"/"meqenëse" entries in sets are
+    harmless but show list drift.
+
+8.2 pipeline/cleaning.py _RE_PHONE can swallow long digit sequences that are
+    not phone numbers (budget figures like "10 000 000", timestamp strings).
+    Tighten (require 9-15 digits total, optional separators).
+
+8.3 pipeline/cleaning.py _drop_near_duplicates: the bare `except Exception:
+    lsh.insert(...)` silently swallows real errors — catch the specific
+    duplicate-key ValueError only.
+
+8.4 pipeline/split.py: after the "coverage fix" moves a source train→test, the
+    val guarantee step could in principle pick the same source again; order the
+    two post-processing fixes defensively and assert the three source sets are
+    disjoint before assigning.
+
+8.5 modeling/train.py: the local `class _LRWrap` is unnecessary — the sklearn
+    Pipeline already exposes predict/predict_proba. Use lr_pipeline directly.
+
+8.6 modeling/train.py: lr_oof_model SelectKBest(k=min(20, len(feature_cols)))
+    — feature_cols at that point already includes the 50 LSA columns; comment
+    says "same SelectKBest(20) pipeline for consistency" — verify k matches
+    the main LR (it does today, but only by accident of min()).
+
+8.7 modeling/loso.py: the per-fold blocks for lr/lgbm/rf/lr_poly/svc are five
+    near-identical copy-paste blocks — factor into a loop over a model-factory
+    dict (the factories already exist).
+
+8.8 evaluation_report.py: include the threshold_sweep and calibration_curves
+    images, and the LOSO + cross-country + McNemar tables, in the HTML report.
+
+8.9 evaluate.py LABEL/threshold flow: when best_thresholds is missing the
+    file, evaluate_all silently uses 0.5 for "opt" columns — label them
+    "default" in that case to avoid presenting 0.5 as optimized.
+
+8.10 xlm_roberta_model.py predict_proba allocates labels [0]*len(texts) into
+    the Dataset — harmless, but pass labels=None and make the Dataset handle
+    inference mode explicitly.
+
+8.11 General: logging.basicConfig is called at import time in several modules
+    (loso, cross_country, evaluate) — move into main() so library imports
+    don't reconfigure the root logger.
+
+────────────────────────────────────────────────────────────────────────────────
+9. PRIORITIZED ACTION PLAN
+────────────────────────────────────────────────────────────────────────────────
+P0 (broken / wrong results):
+   1.1 mojibake no-op, 1.3 interpretability, 1.6 error_analysis,
+   1.2 run_modeling, 1.10 transformer integration + split mismatch,
+   1.5 leaky tuning CV, 2.7 incomplete outlet masking.
+P1 (scientific defensibility):
+   2.1 protocol comparability (LOSO as headline), 2.2 val reuse disclosure,
+   2.3 multi-seed splits, 2.4 distant-supervision framing, 3.4 cross_country
+   feature-set drift, 1.9 calibration story.
+P2 (engineering hygiene):
+   6.1 requirements rewrite, 6.2 gitignore + large files, 5.1 shared constants,
+   5.2 predict.py, 5.3 tests, 3.1/3.2 README + report refresh, 6.5 commit the
+   restructure.
+P3 (cleanup):
+   all [DEAD] items, scraper refactor, naming collisions, section 8 quick wins.
+================================================================================

@@ -1,0 +1,328 @@
+{
+  "model": "xlm-roberta-large",
+  "n_seeds": 5,
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "version": "v6-source-aware-split-source-mean-centred-probe",
+  "hyperparams": {
+    "mlp_lr": 0.001,
+    "mlp_wd": 0.001,
+    "mlp_epochs": 300,
+    "mlp_patience": 40,
+    "mlp_hidden": 256,
+    "mlp_dropout": 0.3,
+    "embed_batch": 64,
+    "mlp_batch": 512,
+    "title_max_toks": 32,
+    "body_max_toks": 380,
+    "checkpoint": "eff_AUC",
+    "flip": "per_seed_if_val_auc<0.5",
+    "centring": "per-source on train; global for val/test",
+    "ensemble": "weighted by (val_AUC - 0.5)"
+  },
+  "seed_results": [
+    {
+      "seed": 42,
+      "best_eff_auc": 0.7981608555379047,
+      "flipped": false,
+      "val_auc": 0.7981608555379047,
+      "val_f1_fake": 0.682261208576998,
+      "test_auc": 0.8149430797817798,
+      "test_f1_fake": 0.7066155321188878,
+      "ensemble_weight": 0.2981608555379047
+    },
+    {
+      "seed": 43,
+      "best_eff_auc": 0.8091435676555474,
+      "flipped": false,
+      "val_auc": 0.8091435676555474,
+      "val_f1_fake": 0.6907216494845361,
+      "test_auc": 0.8165070049116526,
+      "test_f1_fake": 0.701171875,
+      "ensemble_weight": 0.3091435676555474
+    },
+    {
+      "seed": 44,
+      "best_eff_auc": 0.8096298405251747,
+      "flipped": false,
+      "val_auc": 0.8096298405251747,
+      "val_f1_fake": 0.6891628812459442,
+      "test_auc": 0.8153010440802408,
+      "test_f1_fake": 0.7167684358853922,
+      "ensemble_weight": 0.3096298405251747
+    },
+    {
+      "seed": 45,
+      "best_eff_auc": 0.8042153306970456,
+      "flipped": false,
+      "val_auc": 0.8042153306970456,
+      "val_f1_fake": 0.6954838709677419,
+      "test_auc": 0.8070660948679745,
+      "test_f1_fake": 0.7001434720229556,
+      "ensemble_weight": 0.30421533069704565
+    },
+    {
+      "seed": 46,
+      "best_eff_auc": 0.8045510605409723,
+      "flipped": false,
+      "val_auc": 0.8045510605409723,
+      "val_f1_fake": 0.7001934235976789,
+      "test_auc": 0.8151852633427564,
+      "test_f1_fake": 0.7120268327743172,
+      "ensemble_weight": 0.30455106054097225
+    }
+  ],
+  "seed_weights": [
+    0.2981608555379047,
+    0.3091435676555474,
+    0.3096298405251747,
+    0.30421533069704565,
+    0.30455106054097225
+  ],
+  "avg_val_auc": 0.8178353802565658,
+  "avg_val_f1_fake": 0.7355052457205964,
+  "best_threshold": 0.19,
+  "test_metrics": {
+    "auc": 0.8259344603130541,
+    "avg_precision": 0.7976407176664928,
+    "accuracy": 0.7279565399080652,
+    "balanced_accuracy": 0.7393711866711232,
+    "f1_macro": 0.727919289724425,
+    "f1_weighted": 0.7275481182517248,
+    "f1_fake": 0.7311028500619579,
+    "f1_real": 0.7247357293868921,
+    "precision_fake": 0.6488269794721407,
+    "recall_fake": 0.8372753074739829,
+    "precision_real": 0.8328474246841594,
+    "recall_real": 0.6414670658682635,
+    "mcc": 0.4802061509643536,
+    "brier_score": 0.18710941076278687,
+    "ece": 0.12738121879422112,
+    "confusion_matrix": {
+      "tp": 885,
+      "tn": 857,
+      "fp": 479,
+      "fn": 172
+    },
+    "classification_report": {
+      "Real": {
+        "precision": 0.8328474246841594,
+        "recall": 0.6414670658682635,
+        "f1-score": 0.7247357293868921,
+        "support": 1336.0
+      },
+      "Fake": {
+        "precision": 0.6488269794721407,
+        "recall": 0.8372753074739829,
+        "f1-score": 0.7311028500619579,
+        "support": 1057.0
+      },
+      "accuracy": 0.7279565399080652,
+      "macro avg": {
+        "precision": 0.7408372020781501,
+        "recall": 0.7393711866711232,
+        "f1-score": 0.727919289724425,
+        "support": 2393.0
+      },
+      "weighted avg": {
+        "precision": 0.7515646789302507,
+        "recall": 0.7279565399080652,
+        "f1-score": 0.7275481182517248,
+        "support": 2393.0
+      }
+    }
+  },
+  "per_source_test": {
+    "ABC News Albania": {
+      "n": 101,
+      "auc": NaN,
+      "accuracy": 0.5643564356435643,
+      "f1_fake": 0.0
+    },
+    "Albeu": {
+      "n": 97,
+      "auc": NaN,
+      "accuracy": 0.7628865979381443,
+      "f1_fake": 0.8654970760233918
+    },
+    "Argumentum": {
+      "n": 99,
+      "auc": NaN,
+      "accuracy": 0.5252525252525253,
+      "f1_fake": 0.0
+    },
+    "BIRN Albania": {
+      "n": 2,
+      "auc": NaN,
+      "accuracy": 0.5,
+      "f1_fake": 0.0
+    },
+    "BalkanWeb": {
+      "n": 102,
+      "auc": NaN,
+      "accuracy": 0.5490196078431373,
+      "f1_fake": 0.0
+    },
+    "Dosja": {
+      "n": 82,
+      "auc": NaN,
+      "accuracy": 0.9512195121951219,
+      "f1_fake": 0.975
+    },
+    "Euronews Albania": {
+      "n": 94,
+      "auc": NaN,
+      "accuracy": 0.43617021276595747,
+      "f1_fake": 0.0
+    },
+    "Exit News": {
+      "n": 112,
+      "auc": NaN,
+      "accuracy": 0.8125,
+      "f1_fake": 0.0
+    },
+    "Fjala Jone": {
+      "n": 99,
+      "auc": NaN,
+      "accuracy": 0.9191919191919192,
+      "f1_fake": 0.9578947368421052
+    },
+    "Gazeta Express Kosovo": {
+      "n": 38,
+      "auc": NaN,
+      "accuracy": 0.5263157894736842,
+      "f1_fake": 0.0
+    },
+    "Gazeta Impakt": {
+      "n": 97,
+      "auc": NaN,
+      "accuracy": 0.8247422680412371,
+      "f1_fake": 0.903954802259887
+    },
+    "Gazeta Tema": {
+      "n": 61,
+      "auc": NaN,
+      "accuracy": 0.9180327868852459,
+      "f1_fake": 0.9572649572649573
+    },
+    "Insajderi": {
+      "n": 47,
+      "auc": NaN,
+      "accuracy": 0.723404255319149,
+      "f1_fake": 0.0
+    },
+    "Java News": {
+      "n": 93,
+      "auc": NaN,
+      "accuracy": 0.8279569892473119,
+      "f1_fake": 0.9058823529411765
+    },
+    "Kallxo": {
+      "n": 51,
+      "auc": NaN,
+      "accuracy": 0.6666666666666666,
+      "f1_fake": 0.0
+    },
+    "Klan Kosova": {
+      "n": 44,
+      "auc": NaN,
+      "accuracy": 0.6363636363636364,
+      "f1_fake": 0.0
+    },
+    "Lajmi.net": {
+      "n": 64,
+      "auc": NaN,
+      "accuracy": 0.578125,
+      "f1_fake": 0.0
+    },
+    "Lapsi": {
+      "n": 87,
+      "auc": NaN,
+      "accuracy": 0.7011494252873564,
+      "f1_fake": 0.8243243243243243
+    },
+    "Mapo": {
+      "n": 86,
+      "auc": NaN,
+      "accuracy": 0.8837209302325582,
+      "f1_fake": 0.0
+    },
+    "Nacionale Kosovo": {
+      "n": 91,
+      "auc": NaN,
+      "accuracy": 0.9340659340659341,
+      "f1_fake": 0.9659090909090909
+    },
+    "Panorama": {
+      "n": 79,
+      "auc": NaN,
+      "accuracy": 0.3670886075949367,
+      "f1_fake": 0.0
+    },
+    "Patriotik Media": {
+      "n": 112,
+      "auc": NaN,
+      "accuracy": 0.9642857142857143,
+      "f1_fake": 0.9818181818181818
+    },
+    "Periskopi": {
+      "n": 22,
+      "auc": NaN,
+      "accuracy": 0.7272727272727273,
+      "f1_fake": 0.8421052631578947
+    },
+    "Prishtina Insight": {
+      "n": 1,
+      "auc": NaN,
+      "accuracy": 0.0,
+      "f1_fake": 0.0
+    },
+    "Reporter": {
+      "n": 118,
+      "auc": NaN,
+      "accuracy": 0.6440677966101694,
+      "f1_fake": 0.0
+    },
+    "Shekulli": {
+      "n": 83,
+      "auc": NaN,
+      "accuracy": 0.4819277108433735,
+      "f1_fake": 0.0
+    },
+    "Shqip": {
+      "n": 109,
+      "auc": NaN,
+      "accuracy": 0.6330275229357798,
+      "f1_fake": 0.7752808988764045
+    },
+    "Telegraf Albania": {
+      "n": 102,
+      "auc": NaN,
+      "accuracy": 0.8431372549019608,
+      "f1_fake": 0.9148936170212766
+    },
+    "Tirana Post": {
+      "n": 101,
+      "auc": NaN,
+      "accuracy": 0.8811881188118812,
+      "f1_fake": 0.0
+    },
+    "Top Channel": {
+      "n": 114,
+      "auc": NaN,
+      "accuracy": 0.8421052631578947,
+      "f1_fake": 0.0
+    },
+    "Zeri Kosovo": {
+      "n": 5,
+      "auc": NaN,
+      "accuracy": 0.8,
+      "f1_fake": 0.8888888888888888
+    }
+  }
+}

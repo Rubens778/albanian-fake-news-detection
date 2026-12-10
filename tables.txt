@@ -1,0 +1,116 @@
+Copy-paste each table directly into Word.
+Each column is separated by a TAB character.
+In Word: paste → select all rows → Insert > Table > Convert Text to Table → Tabs.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TABLE 3.1.  Dataset split by source and class distribution.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Split	Sources	Total Articles	Real (0)	Fake (1)
+Training	19	6,966	3,637	3,329
+Validation	5	2,190	1,242	948
+Test	7	2,805	1,797	1,008
+Total	31	11,961	6,676	5,285
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TABLE 4.1.  Test set performance of core models.
+† XLM-RoBERTa evaluated on n = 2,393 (random stratified split); t = 0.19.
+  LightGBM n = 2,805 (source-aware split); t = 0.54.
+  Random Forest n = 2,805 (source-aware split); t = 0.60.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Model	Acc	AUC	F1-Fake	F1-Real	Prec-Fake	Rec-Fake	Prec-Real	Rec-Real	MCC
+XLM-RoBERTa-large v5 †	0.728	0.826	0.731	0.725	0.649	0.837	0.833	0.641	0.480
+LightGBM	0.702	0.783	0.642	0.745	0.565	0.744	0.825	0.679	0.406
+Random Forest	0.716	0.754	0.650	0.761	0.583	0.733	0.825	0.706	0.424
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TABLE 4.2.  Cross-validation results (GroupKFold by source, n = 6,966).
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Model	CV F1-weighted (mean ± std)	CV AUC (mean ± std)
+LightGBM	0.403 ± 0.085	0.394 ± 0.139
+Random Forest	0.367 ± 0.122	0.372 ± 0.084
+Logistic Regression	0.376 ± 0.063	0.331 ± 0.098
+LinearSVC	0.389 ± 0.072	0.377 ± 0.130
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TABLE 4.3.  Leave-One-Source-Out pooled results (n = 11,951, 29 sources with n ≥ 20).
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Model	Pooled AUC	F1-Fake	Accuracy
+LightGBM	0.537	0.532	0.490
+Random Forest	0.498	0.584	0.547
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TABLE 4.4.  LightGBM feature group importance (split count, % of total).
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Feature Group	Split Count	% of Total	Top Individual Feature
+LSA (text style)	1,552	33.0%	lsa_3
+Lexical	777	16.5%	lex_question_per_sent
+Discourse	763	16.2%	disc_quote_char_ratio
+Clickbait	731	15.5%	cb_title_excl_count
+Emotional	489	10.4%	emo_title_positive
+Event	301	6.4%	evt_has_cluster
+Readability	85	1.8%	read_opener_diversity
+Credibility signals	4	0.1%	cred_sig_entity_density
+Total	4,702	100.0%
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TABLE C.1.  Hand-crafted feature set (34 features after selection).
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+#	Feature	Group	Description
+1	lex_avg_sent_len	Lexical	Mean sentence length in words
+2	lex_avg_title_word_len	Lexical	Mean word length in title (characters)
+3	lex_excl_per_sent	Lexical	Exclamation marks per sentence
+4	lex_long_word_ratio	Lexical	Proportion of words longer than 6 characters
+5	lex_num_numbers	Lexical	Count of numeric tokens
+6	lex_question_per_sent	Lexical	Question marks per sentence
+7	lex_title_char_count	Lexical	Title length in characters
+8	lex_type_token_ratio	Lexical	Vocabulary richness (unique / total words)
+9	lex_upper_word_ratio	Lexical	Proportion of fully capitalised words
+10	disc_avg_para_len	Discourse	Mean paragraph length in sentences
+11	disc_hedging_density	Discourse	Density of hedging language per sentence
+12	disc_num_quotes	Discourse	Count of direct quotes in body
+13	disc_number_per_sent	Discourse	Numeric tokens per sentence
+14	disc_quote_char_ratio	Discourse	Proportion of body text inside quotes
+15	disc_quote_density	Discourse	Quote instances per sentence
+16	disc_sent_len_std	Discourse	Standard deviation of sentence length
+17	emo_extremity	Emotional	Combined positive and negative word density
+18	emo_negative_density	Emotional	Negative-affect words per token
+19	emo_positive_density	Emotional	Positive-affect words per token
+20	emo_title_polarity	Emotional	Net sentiment polarity of title
+21	emo_title_positive	Emotional	Positive-word count in title
+22	emo_total_density	Emotional	Total emotional-word density
+23	cb_body_excl_density	Clickbait	Exclamation mark density in body
+24	cb_title_excl_count	Clickbait	Exclamation mark count in title
+25	cred_sig_entity_density	Credibility	Named entity density per sentence
+26	evt_entity_diversity	Event	Unique named entities per article
+27	evt_has_cluster	Event	Binary: article assigned to event cluster
+28	read_conjunction_density	Readability	Conjunctions per sentence
+29	read_fk_proxy	Readability	Flesch-Kincaid readability proxy
+30	read_formal_register	Readability	Formal register indicator score
+31	read_function_word_ratio	Readability	Proportion of function words
+32	read_hapax_ratio	Readability	Proportion of words appearing only once
+33	read_lexical_density	Readability	Content words divided by total words
+34	read_opener_diversity	Readability	Variety of sentence-opening constructions
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LIST OF TABLES  (paste into thesis front matter)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Table 3.1.	Dataset split by source and class distribution	[p.]
+Table 4.1.	Test set performance of core models	[p.]
+Table 4.2.	Cross-validation results (GroupKFold by source, n = 6,966)	[p.]
+Table 4.3.	Leave-One-Source-Out pooled results (n = 11,951, 29 sources)	[p.]
+Table 4.4.	LightGBM feature group importance (split count, % of total)	[p.]
+Table C.1.	Hand-crafted feature set (34 features after selection)	[p.]

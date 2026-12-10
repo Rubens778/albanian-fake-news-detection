@@ -1,0 +1,31 @@
+=================================================================
+CLEANING REPORT
+=================================================================
+Input articles      : 13,509
+Output articles     : 11,961
+Total removed       : 1,548
+Percent kept        : 88.5%
+
+Step-by-step removals:
+  column_norm               : ok
+  label_validation          : 0
+  language_filter           : 1080
+  quality_filter            : 77
+  exact_duplicates          : 52
+  near_duplicates           : 339
+
+Cleaning bias (removal % per label):
+  Real (label=0): 7,555 → 6,676  (11.6% removed)
+  Fake (label=1): 5,954 → 5,285  (11.2% removed)
+
+Output label distribution:
+  Real : 6,676
+  Fake : 5,285
+
+Dialect breakdown:
+  tosk          : 10,983
+  mixed         : 975
+  gheg          : 3
+
+pub_date_reliable   : 9,987 / 11,961 (83.5%) have a true publication date
+=================================================================

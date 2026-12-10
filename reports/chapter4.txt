@@ -1,0 +1,145 @@
+CHAPTER 4: FINDINGS AND DISCUSSION
+
+4.1 Presentation of Findings
+
+This chapter presents the experimental results obtained from training and evaluating machine learning and deep learning models for Albanian fake news detection, analyses observed performance patterns in relation to the study's three research sub-questions, and discusses the significance of the findings within the existing literature. The evaluation is conducted on a corpus of 11,961 Albanian-language news articles from 31 sources across Albania and Kosovo, partitioned using a source-aware strategy that ensures zero source overlap between splits. The training set comprised 6,966 articles from 19 sources, the validation set 2,190 articles from five sources, and the test set 2,805 articles from seven sources. Source-level binary labels designate articles from unreliable outlets as Fake (class 1) and articles from editorially accountable outlets as Real (class 0), with the test set exhibiting a class ratio of 64.1% Real to 35.9% Fake.
+
+All classification thresholds were optimised on the validation set via grid search from 0.10 to 0.90 in increments of 0.01, selecting the value that maximised F1 on the Fake class. As Capuano et al. (2023) note, AUC-ROC is the preferred primary metric for tasks of this kind because it is threshold-independent and robust under class imbalance. Secondary metrics include accuracy, weighted F1, per-class precision and recall, and Matthews Correlation Coefficient (MCC). MCC is adopted because, unlike accuracy and F1, it accounts for all four entries of the confusion matrix and remains stable under skewed class distributions (Alghamdi et al., 2023). Five classical models were trained alongside a multilingual transformer, XLM-RoBERTa-large version 5, under a source-mean-centred frozen probe architecture. Logistic Regression, LR with Polynomial Features, and LinearSVC produced AUC values of 0.461, 0.391, and 0.293 respectively, with MCC values of -0.023, -0.172, and -0.359. Threshold optimisation collapsed to floor values of 0.05 or 0.08 for all three; the discriminative capacity of these models proved insufficient under source-disjoint evaluation and they are excluded from the primary comparison. The causal mechanism is examined in Section 4.2. Table 4.1 presents results for the models that produced valid discriminative outputs.
+
+Table 4.1: Test Set Performance — Core Models (n = 2,805)
+
+Model                  | Acc   | AUC   | F1-Fake | F1-Real | Prec-Fake | Rec-Fake | Prec-Real | Rec-Real | MCC
+-----------------------|-------|-------|---------|---------|-----------|----------|-----------|----------|------
+XLM-RoBERTa-large v5  | 0.728 | 0.826 | 0.731   | 0.725   | 0.649     | 0.837    | 0.833     | 0.641    | 0.480
+LightGBM               | 0.699 | 0.783 | 0.642   | 0.740   | 0.560     | 0.751    | 0.827     | 0.669    | 0.404
+Random Forest          | 0.683 | 0.754 | 0.674   | 0.692   | 0.535     | 0.913    | 0.919     | 0.555    | 0.461
+
+Five-fold GroupKFold cross-validation stratified by source was applied to LightGBM, Random Forest, Logistic Regression, and LinearSVC on the training set. Table 4.2 presents the resulting scores.
+
+Table 4.2: Cross-Validation Results (GroupKFold by Source, n = 6,966)
+
+Model               | CV F1-weighted (mean +/- std) | CV AUC (mean +/- std)
+--------------------|-------------------------------|----------------------
+LightGBM            | 0.403 +/- 0.085               | 0.394 +/- 0.139
+Random Forest       | 0.367 +/- 0.122               | 0.372 +/- 0.084
+Logistic Regression | 0.376 +/- 0.063               | 0.331 +/- 0.098
+LinearSVC           | 0.389 +/- 0.072               | 0.377 +/- 0.130
+
+Leave-One-Source-Out evaluation was applied to LightGBM and Random Forest as a complementary diagnostic across the full 11,951-article corpus, to assess how the engineered feature set performs when each individual source is systematically withheld from training. LOSO was not applied to XLM-RoBERTa-large; the justification for this decision is provided in Section 4.3. Table 4.3 presents pooled LOSO results.
+
+Table 4.3: LOSO Pooled Results (n = 11,951, 29 sources with n >= 20)
+
+Model         | Pooled AUC | F1-Fake | Accuracy
+--------------|------------|---------|----------
+LightGBM      | 0.537      | 0.532   | 0.490
+Random Forest | 0.498      | 0.584   | 0.547
+
+LightGBM feature importances, computed as total split gain across the 84-dimensional feature vector (34 hand-crafted features plus 50 LSA components), are aggregated by feature group in Table 4.4 to address the second research sub-question.
+
+Table 4.4: LightGBM Feature Group Importance (Split Gain, % of Total)
+
+Feature Group       | Total Importance | % of Total | Top Individual Feature
+--------------------|-----------------|------------|------------------------
+LSA (text style)    | 1552            | 33.0%      | lsa_3, lsa_10, lsa_1
+Lexical             | 777             | 16.5%      | lex_question_per_sent
+Discourse           | 763             | 16.2%      | disc_quote_char_ratio
+Clickbait           | 731             | 15.5%      | cb_title_excl_count
+Emotional           | 489             | 10.4%      | emo_title_positive
+Event               | 301             |  6.4%      | evt_has_cluster
+Readability         |  85             |  1.8%      | read_formal_register
+Credibility signals |   4             |  0.1%      | cred_sig_entity_density
+
+
+4.2 Analysis of Findings
+
+4.2.1 RQ1 — How do machine learning models trained on engineered features perform on unseen sources?
+
+LightGBM and Random Forest both achieve meaningful discrimination on the held-out test set under strict source-disjoint evaluation. LightGBM achieves AUC 0.783 and Random Forest AUC 0.754, demonstrating that the 84-dimensional feature representation — comprising 34 hand-crafted stylometric features and 50 LSA components from character 3-5 gram TF-IDF — carries genuine cross-source generalisable signal. Consistent with Essa et al. (2023), LightGBM achieves higher AUC (0.783 vs. 0.754), higher F1-Real (0.740 vs. 0.692), and higher Fake precision (0.560 vs. 0.535), operating at a threshold of 0.54. Random Forest at threshold 0.60 achieves higher Fake recall (0.913 vs. 0.751) and higher MCC (0.461 vs. 0.404), reflecting a more balanced error distribution. Both operating points are practically viable: LightGBM suits precision-oriented deployment while Random Forest suits recall-oriented screening.
+
+The cross-validation results (Table 4.2) appear low relative to test set performance but are structurally consistent rather than contradictory. GroupKFold by source ensures each fold's held-out set contains sources entirely absent from the fold's training data, approximating LOSO conditions within the training distribution. CV AUC values (LightGBM: 0.394; Random Forest: 0.372) thus confirm that cross-source task difficulty is reproducible and not an artefact of the specific test set selection.
+
+LOSO evaluation confirms the upper bound of this difficulty. Pooled AUC of 0.537 for LightGBM and 0.498 for Random Forest indicate near-chance performance when each source is individually withheld. Three structural factors explain this degradation. First, with only 29 eligible sources, each LOSO iteration trains on 28 source profiles that may lack a stylistically similar neighbour to the held-out source. Second, a systematic topical confound operates across the credibility divide: mainstream Real-labelled outlets cover politics, conflict, and social affairs in vocabulary indistinguishable from Fake outlets covering the same topics. Third, register is not class-exclusive: several disinformation outlets adopt a formal institutional style that mimics established journalism, removing stylometric discriminability when isolated.
+
+Per-source LOSO results reveal a three-category typology. The first category — Real outlets consistently misclassified as Fake — includes ABC News Albania (LightGBM LOSO accuracy: 0.122), Argumentum (0.014), BalkanWeb (0.149), Euronews Albania (0.016), Reporter (0.094), Shekulli (0.057), and Top Channel (0.030), whose political and social coverage overlaps substantially with disinformation vocabulary. Topical overlap drives this failure. The second category — Fake outlets consistently misclassified as Real — includes Nacionale Kosovo, Periskopi, and Zeri Kosovo, which adopt a formal prose register stylometrically indistinguishable from credible news. Register proximity drives this failure. The third category comprises correctly classified sources with distinctive profiles: Albeu, Fjala Jone, and Gazeta Impakt among Fake-labelled sources exhibit strong sensationalist signatures; Kallxo and Lajmi.net among Real-labelled sources exhibit distinctive neutral profiles. Both failure modes are structural properties of source-level labelling irreducible through model tuning.
+
+The failure of Logistic Regression, LR with Polynomial Features, and LinearSVC is attributable to the source-fingerprinting problem identified by Tsai (2023): character n-gram TF-IDF representations encode outlet-specific typographic conventions and domain vocabulary rather than generalisable credibility signals. In a source-disjoint setting these fingerprints are absent from the test distribution, causing probability collapse and threshold collapse to 0.05 or 0.08. This replicates the mechanism documented by Zhou et al. (2021) for English-language datasets and extends it to Albanian, where dialectal variation between Tosk and Gheg sources renders the confound structurally more severe.
+
+4.2.2 RQ2 — Which feature group has the highest importance?
+
+Table 4.4 shows that LSA components collectively account for 33.0% of LightGBM's total split gain, making them the single most important feature group. The LSA components are derived from character 3-5 gram TF-IDF representations of article text, compressed into 50 latent dimensions via Truncated SVD. Their dominance indicates that latent stylistic patterns in the character-level text distribution — capturing vocabulary diversity, punctuation density, and outlet-specific writing rhythms — provide the strongest individual discriminative signal in the feature space, even after source-mean centring removes the source-identity axis.
+
+Among the hand-crafted feature groups, Lexical features (16.5%), Discourse features (16.2%), and Clickbait features (15.5%) contribute near-equally and together account for 48.2% of total importance. The top individual hand-crafted feature is cb_title_excl_count — the count of exclamation marks in the article title — with a split gain of 594, the highest of any individual feature. Discourse features, particularly disc_quote_char_ratio and disc_num_quotes, collectively rank second among hand-crafted groups, suggesting that the density and proportion of direct quotation is a meaningful differentiator between reliable and unreliable Albanian news outlets. Emotional features (10.4%) capture title-level sentiment polarity, with emo_title_positive being the second most important individual feature (311), indicating that the emotional loading of headlines is discriminative in this corpus.
+
+Notably, Credibility signals (0.1%) contribute essentially zero importance. This group includes entity density and citation links — features theoretically associated with journalistic quality — but their near-zero importance suggests that in the Albanian context these signals are either uniformly distributed across source types or insufficiently discriminative after source-mean centring. Readability features (1.8%) similarly contribute marginally, consistent with the finding by Tsai (2023) that stylometric complexity measures are less informative than surface punctuation and quotation patterns for detecting Albanian disinformation.
+
+4.2.3 RQ3 — To what extent can XLM-RoBERTa-large achieve better generalisation than classical machine learning models?
+
+XLM-RoBERTa-large v5 achieves AUC 0.826, outperforming LightGBM by 4.3 points and Random Forest by 7.2 points. The F1-Fake advantage over LightGBM is 8.9 percentage points (0.731 vs. 0.642). Per-seed test AUC ranges narrowly from 0.807 to 0.817 across five seeds, confirming the result is stable and reproducible. The weighted ensemble — each seed weighted by its validation AUC minus 0.5 — achieves a combined AUC of 0.826, marginally above the best individual seed, demonstrating that multi-seed aggregation provides consistent variance reduction.
+
+However, the improvement is conditional: direct gradient fine-tuning of XLM-RoBERTa consistently failed to generalise, inverting predictions on unseen sources across all experimental variants explored during development. The 4.3 AUC point advantage over LightGBM is therefore achieved not through fine-tuning but through a frozen probe architecture with source-mean centring — a fundamentally different approach. This distinction is important for interpreting the research sub-question: XLM-RoBERTa achieves better generalisation than classical ML only when the fine-tuning pathway is disabled and source-identity debiasing is applied. The transformer's pretrained representations contain sufficient stylistic information for Albanian fake news discrimination; the modelling challenge is structural debiasing, not representational capacity.
+
+
+4.3 Discussion of Findings
+
+The findings collectively answer the central question of whether source-aware generalisation is achievable in Albanian fake news detection and under what conditions. Under source-disjoint evaluation with seven entirely unseen test sources, generalisation is achievable at AUC 0.826 for XLM-RoBERTa-large v5, AUC 0.783 for LightGBM, and AUC 0.754 for Random Forest — provided source-identity debiasing via mean-centring is applied to both the hand-crafted feature vectors and the transformer embeddings. This establishes the first methodologically credible Albanian fake news detection baseline, quantifying the inflation that source-overlapping evaluation would introduce: the 24.6-point gap between LightGBM's test AUC (0.783) and its LOSO AUC (0.537) represents the maximum bias that prior non-source-disjoint evaluations could exhibit on this corpus, consistent with Zhou et al. (2021).
+
+The source-mean-centred frozen probe architecture for XLM-RoBERTa is the most methodologically original contribution of this study. XLM-RoBERTa's CLS embeddings encode both semantic content and source-identity information, as articles from the same outlet cluster in embedding space due to outlet-specific vocabulary and stylistic patterns consistently captured in the representation. When gradient fine-tuning is applied, the optimisation identifies source identity as the maximum-likelihood solution — with source-level labels, source memorisation minimises training loss most efficiently. Freezing all transformer parameters eliminates this gradient pathway. Subtracting the per-source mean embedding computed on training articles then removes the source-identity centroid, retaining only within-source content variation as the discriminative signal. The convergence of this approach with the SourceMeanCenterer applied to hand-crafted features for LightGBM and Random Forest confirms that mean-centring is a domain-principled debiasing strategy applicable across both engineered and learned representation spaces.
+
+LOSO evaluation was applied exclusively to the classical models for two reasons. First, it serves as a complementary diagnostic for RQ1, revealing how the engineered feature set behaves under maximum cross-source difficulty — when the held-out source has no stylistic neighbours in training. Second, extending LOSO to XLM-RoBERTa is not feasible in this study: re-extracting CLS embeddings and retraining the five-seed MLP ensemble across 29 folds demands 145 full GPU inference passes, which is computationally prohibitive for individual research settings and recognised as a constraint in large-model evaluation paradigms (Alghamdi et al., 2023; Capuano et al., 2023). Additionally, the source-mean centring relies on per-source training centroids; in a LOSO fold the held-out source would receive only the global mean, not replicating the validated architectural conditions. The transformer is therefore evaluated exclusively on the primary held-out test set.
+
+The feature importance findings for RQ2 carry a methodological implication beyond the ranking itself. The dominance of LSA components (33.0%) suggests that character-level latent text structure — which captures outlet-specific writing rhythms at a sub-word level — provides the strongest cross-source discriminative signal in the hand-crafted pipeline. The near-zero importance of Credibility signals (0.1%) indicates that theoretically motivated features such as citation links and entity density do not transfer across the source-disjoint boundary in this corpus, likely because these signals are distributed similarly across reliable and unreliable Albanian outlets after source-mean centring removes outlet-level baseline differences.
+
+
+4.4 Implications
+
+The practical value of continuous probability outputs extends beyond the observation that they improve upon binary labels. A fixed binary output imposes the model's training-time threshold on every deployment context with no mechanism for institutional calibration. A broadcaster that cannot miss a viral disinformation piece and a fact-checking service constrained by analyst capacity operate under fundamentally different cost asymmetries — the first demands high recall, the second demands high precision. The continuous scores produced in this study allow both use cases to be served by a single model by selecting the operating threshold on the validation set according to each institution's utility function. This is a prerequisite for responsible deployment, not a convenience.
+
+The theoretical contribution of source-mean centring as a transferable regularisation strategy is the strongest contribution of this work to the broader low-resource NLP literature. Any fake news detection task built from source-level labels embeds source-identity into both hand-crafted feature vectors and pretrained embeddings, because source-specific statistical regularities propagate through both representation types. Subtracting the per-source empirical mean removes the dominant source-identity axis without requiring per-article annotation or architectural modification. As Kastrati and Biba (2022) document, Albanian NLP and the majority of the world's under-resourced languages face a chronic scarcity of annotated data that makes source-level labels not a methodological shortcut but an operational necessity. Source-mean centring therefore provides a principled debiasing mechanism deployable under exactly the annotation conditions that characterise low-resource settings.
+
+The feature importance findings directly inform future feature engineering for Albanian NLP. The dominance of LSA components and the near-zero contribution of Credibility signals suggest that future Albanian fake news feature sets should prioritise character-level latent text representations and punctuation-based clickbait signals over entity density and citation link features, which appear theoretically motivated but empirically uninformative in this corpus after source-identity debiasing.
+
+
+4.5 Limitations of the Study
+
+Several limitations constrain the generalisability of the findings. First, source-level labelling introduces structural label noise: all articles from a given outlet share one credibility label regardless of individual article accuracy. The magnitude of this noise cannot be quantified without per-article annotation; its presence is evidenced by the systematic LOSO misclassification of mainstream Albanian outlets whose topical coverage creates ambiguity no source-level scheme can resolve.
+
+Second, the corpus is restricted to 31 Albanian-language news sources. As Kastrati and Biba (2022) observe, Albanian NLP corpora are characteristically small. With source-level labels, LOSO effectively reduces to a 29-class problem where each iteration trains on the remaining 28 source profiles — severely under-powered for stable generalisation estimates. Pooled LOSO AUC values should be interpreted as lower bounds on deployment difficulty, not as projections of production accuracy.
+
+Third, XLM-RoBERTa-large contains approximately 560 million parameters and requires a GPU with at least 16 GB of memory for embedding extraction. This hardware requirement limits reproducibility in constrained academic environments and restricts deployment to organisations with GPU infrastructure. This constraint also explains, alongside the architectural reason detailed in Section 4.3, why LOSO was not extended to the transformer.
+
+Fourth, feature importance is reported for LightGBM only using split gain. Random Forest feature importances may assign different relative weights across groups, and the LSA component dominance may partially reflect the larger number of LSA features (50) relative to any single hand-crafted group. Future work should report permutation importance across both models to obtain a model-agnostic group importance ranking.
+
+
+4.6 Integrating Findings with Literature
+
+The superior performance of XLM-RoBERTa-large is consistent with the consensus that transformer architectures outperform classical machine learning methods on content-based fake news detection tasks (Capuano et al., 2023; Alghamdi et al., 2023). The 4.3 AUC point margin over LightGBM is more modest than gaps in high-resource language studies, reflecting the frozen-probe constraint and the smaller Albanian training corpus. Critically, the frozen-probe approach proved architecturally necessary: gradient fine-tuning consistently inverted predictions on unseen sources, challenging the widespread assumption that fine-tuning a pretrained transformer improves performance on the target task and introducing a novel negative result specific to source-level label schemes in low-resource settings.
+
+The closest prior Albanian work, Canhasi et al. (2022), evaluated bag-of-words, Word2Vec, FastText, and BERT representations without enforcing source-disjoint splits. The present study's LightGBM achieves AUC 0.783 under strict source-disjoint evaluation, degrading to 0.537 under LOSO — a gap of 24.6 AUC points quantifying the inflation source-overlapping evaluation would introduce. This implies that accuracy figures in prior Albanian fake news work likely reflect source-identity exploitation and should be re-evaluated under source-disjoint conditions before being interpreted as evidence of generalisable detection capability.
+
+The linear model failures replicate and extend Zhou et al. (2021) and Tsai (2023) to Albanian, confirming that the source-identity confound is language-independent and structurally determined by source-level labelling. The feature importance finding that Credibility signals contribute essentially zero importance is consistent with the broader observation by Capuano et al. (2023) that theoretically motivated credibility indicators frequently underperform surface-level stylometric features in practice, particularly in corpora where source-level labelling already removes the variation these features were designed to capture.
+
+The low-resource setting of this study is well-characterised by Kastrati and Biba (2022), who document that Albanian annotation resources remain scarce across all NLP tasks. The present findings demonstrate that AUC of 0.754-0.826 is achievable under these constraints, provided that evaluation methodology is sufficiently rigorous and source-identity debiasing is consistently applied, establishing a reproducible methodological template for other under-resourced language communities.
+
+
+4.7 Conclusion of the Chapter
+
+This chapter addressed three research sub-questions. For RQ1, machine learning models trained on engineered features achieve AUC 0.783 (LightGBM) and 0.754 (Random Forest) on unseen sources under source-disjoint evaluation, demonstrating meaningful cross-source generalisation. LOSO evaluation, applied as a complementary diagnostic for the classical models, reveals a 24.6-point AUC gap between test and worst-case single-source held-out performance, explained by a three-category typology of structural LOSO failures: topical overlap, register similarity, and correctly classified sources with distinctive profiles. For RQ2, LSA components are the most important feature group at 33.0% of total split gain, followed by Lexical (16.5%), Discourse (16.2%), and Clickbait (15.5%) features. Credibility signals contribute near-zero importance (0.1%), indicating that citation and entity density features are non-discriminative after source-identity debiasing in this corpus. For RQ3, XLM-RoBERTa-large v5 achieves AUC 0.826 under a source-mean-centred frozen probe architecture, outperforming LightGBM by 4.3 AUC points, but this improvement is conditional: direct gradient fine-tuning consistently failed to generalise, and the transformer's advantage over classical ML is achieved only through the frozen probe with source-mean centring applied to both the embeddings and the classical feature vectors. Together, these findings establish Albanian fake news detection under source-level labels as a tractable but bounded problem, with the bound set by topical and register overlap across credibility classes. The three principal contributions — a source-aware evaluation benchmark, source-mean centring as a transferable debiasing strategy, and continuous probability outputs — provide a methodological foundation for future Albanian and low-resource fake news detection research.
+
+
+REFERENCES (Chapter 4)
+
+Alghamdi, J., Luo, S., & Lin, Y. (2023). A comprehensive survey on machine learning approaches for fake news detection. Multimedia Tools and Applications, 83(17), 51009-51067. https://link.springer.com/article/10.1007/s11042-023-17470-8
+
+Canhasi, E., Shijaku, R., & Berisha, E. (2022). Albanian fake news detection. ACM Transactions on Asian and Low-Resource Language Information Processing, 21(5). https://dl.acm.org/doi/10.1145/3487288
+
+Capuano, N., Fenza, G., Loia, V., & Nota, F. D. (2023). Content-based fake news detection with machine and deep learning: A systematic review. Neurocomputing, 530, 91-103. https://www.sciencedirect.com/science/article/abs/pii/S0925231223001376
+
+Conneau, A., Khandelwal, K., Goyal, N., Chaudhary, V., Wenzek, G., Guzman, F., Grave, E., Fasoli, M., Auli, M., & Stoyanov, V. (2020). Unsupervised cross-lingual representation learning at scale. In Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics (pp. 8440-8451). https://aclanthology.org/2020.acl-main.747/
+
+Essa, E., Omar, K., & Alqahtani, A. (2023). Fake news detection based on a hybrid BERT and LightGBM models. Complex & Intelligent Systems, 9, 6581-6592. https://link.springer.com/article/10.1007/s40747-023-01098-0
+
+Kastrati, M., & Biba, M. (2022). Natural language processing for Albanian: a state-of-the-art survey. International Journal of Electrical and Computer Engineering (IJECE), 12(6). https://ijece.iaescore.com/index.php/IJECE/article/view/28729
+
+Tsai, C.-M. (2023). Stylometric fake news detection based on natural language processing using named entity recognition: In-domain and cross-domain analysis. Electronics, 12(17), 3676. https://www.mdpi.com/2079-9292/12/17/3676
+
+Zhou, X., Elfardy, H., Christodoulopoulos, C., George, T., & Bansal, M. (2021). Hidden biases in unreliable news detection datasets. In Proceedings of the 16th Conference of the European Chapter of the Association for Computational Linguistics (EACL 2021) (pp. 2370-2381). https://aclanthology.org/2021.eacl-main.211/

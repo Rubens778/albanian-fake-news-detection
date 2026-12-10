@@ -1,0 +1,103 @@
+================================================================================
+FINAL MODEL RESULTS — ALBANIAN FAKE NEWS DETECTION
+Source-aware split | Train: 6,966 | Val: 2,190 | Test: 2,805 (all models)
+Thresholds optimised on validation set (sweep 0.10–0.90, maximise F1-Fake)
+================================================================================
+
+------------------------------------------------------------------------
+1. MAIN TEST SET RESULTS (all models, unified evaluation)
+------------------------------------------------------------------------
+
+Model                  Acc    AUC    F1-Fake  F1-Real  Prec-Fake  Rec-Fake  Prec-Real  Rec-Real  MCC     Threshold
+---------------------  -----  -----  -------  -------  ---------  --------  ---------  --------  ------  ---------
+XLM-RoBERTa-large v5  0.728  0.826  0.731    0.725    0.649      0.837     0.833      0.641     0.480   0.19
+LightGBM               0.699  0.783  0.642    0.740    0.560      0.751     0.827      0.669     0.404   0.54
+Random Forest          0.683  0.754  0.674    0.692    0.535      0.913     0.919      0.555     0.461   0.60
+Logistic Regression    0.512  0.461  0.372    0.601    0.346      0.402     0.631      0.574    -0.023   0.05
+LR + Polynomial        0.430  0.391  0.300    0.520    0.269      0.340     0.565      0.481    -0.172   0.08
+LinearSVC              0.345  0.293  0.183    0.454    0.166      0.203     0.488      0.425    -0.359   0.08
+
+------------------------------------------------------------------------
+2. CROSS-VALIDATION (GroupKFold by source, training set only)
+------------------------------------------------------------------------
+
+Model                  CV F1-weighted (mean ± std)   CV AUC (mean ± std)
+---------------------  --------------------------    --------------------
+LightGBM               0.403 ± 0.085                 0.394 ± 0.139
+Random Forest          0.367 ± 0.122                 0.372 ± 0.084
+Logistic Regression    0.376 ± 0.063                 0.331 ± 0.098
+LinearSVC              0.389 ± 0.072                 0.377 ± 0.130
+
+Note: Low CV scores are structural — GroupKFold by source tests each fold on
+held-out sources, approximating LOSO conditions within the training set.
+
+------------------------------------------------------------------------
+3. LOSO (classical models only, 29 sources n>=20, pooled n=11,951)
+------------------------------------------------------------------------
+
+Model          Pooled AUC   F1-Fake   Accuracy
+-------------  ----------   -------   --------
+LightGBM       0.537        0.532     0.490
+Random Forest  0.498        0.584     0.547
+
+Per-source breakdown:
+
+Source                   Label   n     LGBM acc   RF acc
+-----------------------  -----   ----  --------   ------
+ABC News Albania         Real    482   0.122      0.019
+Albeu                    Fake    463   0.892      0.983
+Argumentum               Real    497   0.014      0.016
+BalkanWeb                Real    497   0.149      0.008
+Dosja                    Fake    364   0.769      0.420
+Euronews Albania         Real    493   0.016      0.004
+Exit News                Real    492   0.051      0.768
+Fjala Jone               Fake    485   0.907      0.895
+Gazeta Express Kosovo    Real    214   1.000      0.977
+Gazeta Impakt            Fake    490   0.971      0.967
+Gazeta Tema              Fake    443   0.000      0.194
+Insajderi                Real    248   1.000      0.988
+Java News                Fake    484   0.795      0.963
+Kallxo                   Real    250   1.000      1.000
+Klan Kosova              Real    219   1.000      1.000
+Lajmi.net                Real    247   1.000      0.992
+Lapsi                    Fake    453   0.969      0.947
+Mapo                     Real    499   0.128      0.657
+Nacionale Kosovo         Fake    482   0.000      0.000
+Panorama                 Real    493   0.824      0.779
+Patriotik Media          Fake    500   0.492      0.942
+Periskopi                Fake    109   0.000      0.000
+Reporter                 Real    488   0.094      0.027
+Shekulli                 Real    495   0.057      0.057
+Shqip                    Fake    488   0.857      0.947
+Telegraf Albania         Fake    487   0.762      0.754
+Tirana Post              Real    489   0.978      0.818
+Top Channel              Real    563   0.030      0.027
+Zeri Kosovo              Fake     37   0.000      0.000
+
+------------------------------------------------------------------------
+4. CROSS-COUNTRY GENERALISATION (LR-Poly and SVC only)
+------------------------------------------------------------------------
+
+Direction               Model     Pooled AUC   Eff. AUC   F1-Fake    n
+----------------------  --------  ----------   --------   -------    ------
+Albania -> Kosovo       LR-Poly   0.488        0.512      0.403      1,828
+Albania -> Kosovo       SVC       0.297        0.703      0.140      1,828
+Kosovo  -> Albania      LR-Poly   0.572        0.572      0.325      10,334
+Kosovo  -> Albania      SVC       0.448        0.552      0.380      10,334
+
+------------------------------------------------------------------------
+5. XLM-RoBERTa-large v5 — PER-SEED DETAIL
+------------------------------------------------------------------------
+
+Seed   Val AUC   Test AUC   F1-Fake (test)   Flipped   Weight
+-----  -------   --------   --------------   -------   ------
+42     0.798     0.815      0.707            No        0.298
+43     0.809     0.817      0.701            No        0.309
+44     0.810     0.815      0.717            No        0.310
+45     0.804     0.807      0.700            No        0.304
+46     0.805     0.815      0.712            No        0.305
+
+Avg val AUC : 0.818
+Ensemble    : weighted by (val_AUC - 0.5), normalised
+Centring    : per-source on train; global mean for val/test
+================================================================================

@@ -1,0 +1,24 @@
+LIST OF TABLES
+
+Table 3.1.  Dataset Split by Source and Class Distribution                                    [p.]
+Table 4.1.  Test Set Performance — Core Models (n = 2,805)                                    [p.]
+Table 4.2.  Cross-Validation Results (GroupKFold by Source, n = 6,966)                        [p.]
+Table 4.3.  LOSO Pooled Results (n = 11,951, 29 Sources with n ≥ 20)                         [p.]
+Table 4.4.  LightGBM Feature Group Importance (Split Gain, % of Total)                        [p.]
+
+
+LIST OF FIGURES
+
+Figure 3.1.  Experimental Pipeline Overview                                                    [p.]
+Figure 3.2.  XLM-RoBERTa-large v5 Frozen Probe Architecture                                   [p.]
+Figure 4.1.  ROC Curves — Core Models (Source-Aware Split, n = 2,805)                         [p.]
+Figure 4.2.  Confusion Matrices — Classical Models (Source-Aware Test Split, n = 2,805)        [p.]
+Figure 4.3.  LightGBM Top 20 Feature Importances (Split Gain)                                 [p.]
+Figure 4.4.  LOSO Per-Source Results (29 Sources, n ≥ 20)                                     [p.]
+Figure 4.5.  Model Comparison on Test Set (Source-Aware Split, n = 2,805)                     [p.]
+Figure 4.6.  XLM-RoBERTa-large Training History (5 Seeds)                                     [p.]
+Figure 4.7.  XLM-RoBERTa-large Per-Seed Validation and Test AUC                               [p.]
+Figure 4.8.  XLM-RoBERTa-large Per-Source Test Performance                                    [p.]
+Figure 4.9.  XLM-RoBERTa-large Confusion Matrix (Test Set, n = 2,805)                         [p.]
+Figure 4.10. ROC-AUC Comparison — Baselines vs XLM-RoBERTa-large                              [p.]
+Figure 4.11. Precision-Recall Curves — Core Models (Source-Aware Split, n = 2,805)            [p.]
